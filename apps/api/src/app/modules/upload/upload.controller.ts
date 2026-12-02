@@ -33,7 +33,9 @@ const generatePrompt = (options: any, isRetry: boolean = false) => {
     descriptionLength = 200,
     keywordCount = 41,
     negativeTitleWords = '',
-    negativeKeywords = ''
+    negativeKeywords = '',
+    customPrompt = '',
+    previousMetadata = null
   } = options;
 
   let negativeInstructions = '';
@@ -43,6 +45,20 @@ const generatePrompt = (options: any, isRetry: boolean = false) => {
   if (negativeKeywords) {
     negativeInstructions += `\nCRITICAL: Do NOT include these words in the keywords: ${negativeKeywords}.`;
   }
+
+  const trimmedCustomPrompt = typeof customPrompt === 'string' ? customPrompt.trim() : '';
+  const prevMetaBlock = previousMetadata && (previousMetadata.title || previousMetadata.description)
+    ? `\nPrevious generated metadata that the user is regenerating/correcting:\n- Previous Title: ${previousMetadata.title || 'N/A'}\n- Previous Description: ${previousMetadata.description || 'N/A'}\n`
+    : '';
+  const customPromptInstructions = trimmedCustomPrompt
+    ? `\n==================================================\nMANDATORY USER CUSTOM INSTRUCTIONS (OVERRIDES CONFLICTING ASSUMPTIONS)\n==================================================\nThe user provided the following custom instruction/correction (it may be written in English, Bengali, or Banglish/Romanized Bengali — interpret its exact meaning and apply it in natural English stock metadata):
+"${trimmedCustomPrompt}"
+${prevMetaBlock}
+CRITICAL RULES FOR USER CUSTOM INSTRUCTIONS:
+1. You MUST strictly follow and prioritize the user's custom instruction above.
+2. If the user's instruction corrects or contradicts what you visually assume (for example: if the user says the background is transparent instead of white, or asks to remove/replace a detail), TRUST THE USER'S INSTRUCTION and override your visual assumption — do NOT output the contradicted detail in the title, description, or keywords.
+3. Still strictly respect the required character limits, keyword count, and valid JSON output format above.\n`
+    : '';
 
   const retryInstruction = isRetry ? `\nCRITICAL WARNING: Your previous attempt was TOO LONG. You MUST make the text strictly under ${titleLength} characters this time!\n` : '';
 
@@ -309,7 +325,7 @@ Select EXACTLY ONE category for Shutterstock from this list:
 ${SHUTTERSTOCK_CATEGORIES.join(', ')}
 
 Never create, modify, or invent a category.
-${negativeInstructions}
+${negativeInstructions}${customPromptInstructions}
 
 ==================================================
 OUTPUT
@@ -588,7 +604,7 @@ Select EXACTLY ONE category from:
 ${ADOBE_CATEGORIES.join(', ')}
 
 Never create, modify, or invent a category.
-${negativeInstructions}
+${negativeInstructions}${customPromptInstructions}
 
 ==================================================
 OUTPUT
@@ -866,7 +882,7 @@ Select EXACTLY ONE category from:
 ${SHUTTERSTOCK_CATEGORIES.join(', ')}
 
 Never create, modify, or invent a category.
-${negativeInstructions}
+${negativeInstructions}${customPromptInstructions}
 
 ==================================================
 OUTPUT
@@ -935,7 +951,7 @@ AI CONTENT SPECIFICATIONS (MAGNIFIC FORMAT)
 - ai_model: "${isAiContent ? chosenModel : ''}"
 - ai_prompt: ${isAiContent ? 'Generate an authentic, high-quality descriptive generation prompt (between 80 and 400 characters) that accurately specifies how this visual asset would be created in AI image generators like Midjourney, Flux, or Leonardo (describing subject, artistic style, medium, composition, lighting, and palette). Do NOT exceed 500 characters.' : '""'}
 - people_count: Count how many recognizable people/faces appear in this asset. If none, return 0.
-${negativeInstructions}
+${negativeInstructions}${customPromptInstructions}
 
 ==================================================
 OUTPUT FORMAT
@@ -1208,7 +1224,7 @@ CATEGORY
 ==================================================
 
 Select a single, highly relevant category word. Do not invent obscure categories.
-${negativeInstructions}
+${negativeInstructions}${customPromptInstructions}
 
 ==================================================
 OUTPUT
@@ -1400,6 +1416,7 @@ export const uploadImage = async (req: Request, res: Response): Promise<void> =>
     const negativeKeywords = req.body.negativeKeywords || '';
     const isAi = req.body.isAi === 'false' || req.body.isAi === false ? false : true;
     const aiModel = req.body.aiModel || 'Leonardo';
+    const customPrompt = typeof req.body.customPrompt === 'string' ? req.body.customPrompt.trim() : '';
 
     cloudinary.config({
       cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -1419,7 +1436,7 @@ export const uploadImage = async (req: Request, res: Response): Promise<void> =>
     }
 
     const metadata = await generateAndValidateMetadata(aiImageUrl, {
-      platform, titleLength, descriptionLength, keywordCount, prefix, suffix, negativeTitleWords, negativeKeywords, isAi, aiModel
+      platform, titleLength, descriptionLength, keywordCount, prefix, suffix, negativeTitleWords, negativeKeywords, isAi, aiModel, customPrompt
     });
 
     const isAiVal = Boolean(isAi) && (metadata.is_ai === 'yes' || metadata.isAi === true || metadata.is_ai === undefined);
@@ -1480,7 +1497,7 @@ export const deleteHistory = async (req: Request, res: Response): Promise<void> 
 
 export const regenerateMetadata = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { imageUrl, platform, titleLength, descriptionLength, keywordCount, prefix, suffix, negativeTitleWords, negativeKeywords, isAi, aiModel } = req.body;
+    const { imageUrl, platform, titleLength, descriptionLength, keywordCount, prefix, suffix, negativeTitleWords, negativeKeywords, isAi, aiModel, customPrompt, previousMetadata } = req.body;
     if (!imageUrl) {
       res.status(400).json({ error: 'Image URL is required' });
       return;
@@ -1493,7 +1510,9 @@ export const regenerateMetadata = async (req: Request, res: Response): Promise<v
     }
 
     const metadata = await generateAndValidateMetadata(imageUrl, {
-      platform, titleLength, descriptionLength, keywordCount, prefix, suffix, negativeTitleWords, negativeKeywords, isAi, aiModel
+      platform, titleLength, descriptionLength, keywordCount, prefix, suffix, negativeTitleWords, negativeKeywords, isAi, aiModel,
+      customPrompt: typeof customPrompt === 'string' ? customPrompt.trim() : '',
+      previousMetadata: previousMetadata || null
     });
 
     const isAiVal = Boolean(isAi) && (metadata.is_ai === 'yes' || metadata.isAi === true || metadata.is_ai === undefined);

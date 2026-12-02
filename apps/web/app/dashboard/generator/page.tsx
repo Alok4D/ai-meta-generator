@@ -45,6 +45,7 @@ export default function Dashboard() {
   const [negativeKeywords, setNegativeKeywords] = useState('');
   const [isAi, setIsAi] = useState(true);
   const [aiModel, setAiModel] = useState('Leonardo');
+  const [customPrompt, setCustomPrompt] = useState('');
 
   const user = useSelector((state: RootState) => state.auth.user);
   const dispatch = useDispatch();
@@ -79,6 +80,7 @@ export default function Dashboard() {
         if (parsed.negativeKeywords) setNegativeKeywords(parsed.negativeKeywords);
         if (parsed.isAi !== undefined) setIsAi(parsed.isAi);
         if (parsed.aiModel) setAiModel(parsed.aiModel);
+        if (parsed.customPrompt !== undefined) setCustomPrompt(parsed.customPrompt);
       } catch (e) {
         console.error("Failed to parse settings");
       }
@@ -96,10 +98,11 @@ export default function Dashboard() {
       useSuffix, suffix,
       useNegativeTitle, negativeTitleWords,
       useNegativeKeywords, negativeKeywords,
-      isAi, aiModel
+      isAi, aiModel,
+      customPrompt
     };
     localStorage.setItem('metaGenSettings', JSON.stringify(settings));
-  }, [platform, titleLength, descriptionLength, keywordCount, usePrefix, prefix, useSuffix, suffix, useNegativeTitle, negativeTitleWords, useNegativeKeywords, negativeKeywords, isAi, aiModel]);
+  }, [platform, titleLength, descriptionLength, keywordCount, usePrefix, prefix, useSuffix, suffix, useNegativeTitle, negativeTitleWords, useNegativeKeywords, negativeKeywords, isAi, aiModel, customPrompt]);
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     if (acceptedFiles.length > 0) {
@@ -196,6 +199,7 @@ export default function Dashboard() {
     if (suffix) formData.append("suffix", suffix);
     if (negativeTitleWords) formData.append("negativeTitleWords", negativeTitleWords);
     if (negativeKeywords) formData.append("negativeKeywords", negativeKeywords);
+    if (customPrompt.trim()) formData.append("customPrompt", customPrompt.trim());
 
     try {
       const data = await uploadImage(formData).unwrap();
@@ -242,7 +246,13 @@ export default function Dashboard() {
           negativeTitleWords: negativeTitleWords || '',
           negativeKeywords: negativeKeywords || '',
           isAi,
-          aiModel
+          aiModel,
+          customPrompt: customPrompt.trim(),
+          previousMetadata: {
+            title: metadata.title || '',
+            description: metadata.description || '',
+            keywords: Array.isArray(metadata.keywords) ? metadata.keywords : [],
+          }
         };
         const data = await regenerateMetadata(payload).unwrap();
         toast.success("Metadata regenerated successfully!");
@@ -407,6 +417,7 @@ export default function Dashboard() {
           negativeKeywords={negativeKeywords} setNegativeKeywords={setNegativeKeywords}
           isAi={isAi} setIsAi={setIsAi}
           aiModel={aiModel} setAiModel={setAiModel}
+          customPrompt={customPrompt} setCustomPrompt={setCustomPrompt}
         />
 
         <div className="flex-1 flex flex-col gap-6">

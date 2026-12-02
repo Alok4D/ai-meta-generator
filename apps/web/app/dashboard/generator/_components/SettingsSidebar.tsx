@@ -5,8 +5,9 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Settings2, Sparkles, Cpu } from "lucide-react";
+import { Settings2, Sparkles, Cpu, MessageSquarePlus } from "lucide-react";
 
 interface SettingsSidebarProps {
   platform: string;
@@ -33,6 +34,8 @@ interface SettingsSidebarProps {
   setIsAi?: (val: boolean) => void;
   aiModel?: string;
   setAiModel?: (val: string) => void;
+  customPrompt?: string;
+  setCustomPrompt?: (val: string) => void;
 }
 
 export function SettingsSidebar({
@@ -45,7 +48,8 @@ export function SettingsSidebar({
   negativeTitleWords, setNegativeTitleWords,
   negativeKeywords, setNegativeKeywords,
   isAi = true, setIsAi,
-  aiModel = 'Leonardo', setAiModel
+  aiModel = 'Leonardo', setAiModel,
+  customPrompt = '', setCustomPrompt
 }: SettingsSidebarProps) {
   return (
     <div className="w-full lg:w-80 shrink-0 space-y-4">
@@ -259,6 +263,36 @@ export function SettingsSidebar({
                 onChange={(e) => setNegativeKeywords(e.target.value)}
               />
             </div>
+
+            {setCustomPrompt && (
+              <div className="space-y-1.5 pt-2 border-t border-muted/50">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="custom-prompt-input" className="text-sm font-medium flex items-center gap-1.5">
+                    <MessageSquarePlus className="w-3.5 h-3.5 text-primary" />
+                    Custom Prompt
+                  </Label>
+                  {customPrompt.trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setCustomPrompt('')}
+                      className="text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <Textarea
+                  id="custom-prompt-input"
+                  placeholder="e.g. Focus on minimalist vector style, highlight eco-friendly theme... (Optional)"
+                  className="min-h-[84px] text-sm resize-y"
+                  value={customPrompt}
+                  onChange={(e) => setCustomPrompt(e.target.value)}
+                />
+                <p className="text-[10px] text-muted-foreground leading-tight">
+                  Added on top of the default system prompt without changing platform rules.
+                </p>
+              </div>
+            )}
           </div>
           
         </CardContent>
