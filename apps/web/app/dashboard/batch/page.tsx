@@ -63,6 +63,7 @@ export default function BatchUploadPage() {
   const [negativeKeywords, setNegativeKeywords] = useState('');
   const [isAi, setIsAi] = useState(true);
   const [aiModel, setAiModel] = useState('Leonardo');
+  const [customPrompt, setCustomPrompt] = useState('');
 
   // Load settings from localStorage
   useEffect(() => {
@@ -84,6 +85,7 @@ export default function BatchUploadPage() {
         if (parsed.negativeKeywords) setNegativeKeywords(parsed.negativeKeywords);
         if (parsed.isAi !== undefined) setIsAi(parsed.isAi);
         if (parsed.aiModel) setAiModel(parsed.aiModel);
+        if (parsed.customPrompt !== undefined) setCustomPrompt(parsed.customPrompt);
       } catch (e) {
         console.error("Failed to parse settings");
       }
@@ -101,10 +103,11 @@ export default function BatchUploadPage() {
       useSuffix, suffix,
       useNegativeTitle, negativeTitleWords,
       useNegativeKeywords, negativeKeywords,
-      isAi, aiModel
+      isAi, aiModel,
+      customPrompt
     };
     localStorage.setItem('metaGenSettings', JSON.stringify(settings));
-  }, [platform, titleLength, descriptionLength, keywordCount, usePrefix, prefix, useSuffix, suffix, useNegativeTitle, negativeTitleWords, useNegativeKeywords, negativeKeywords, isAi, aiModel]);
+  }, [platform, titleLength, descriptionLength, keywordCount, usePrefix, prefix, useSuffix, suffix, useNegativeTitle, negativeTitleWords, useNegativeKeywords, negativeKeywords, isAi, aiModel, customPrompt]);
 
   useEffect(() => {
     let tMax = 200, tMin = 20, kMax = 50, kMin = 5;
@@ -230,6 +233,7 @@ export default function BatchUploadPage() {
     if (suffix) formData.append("suffix", suffix);
     if (negativeTitleWords) formData.append("negativeTitleWords", negativeTitleWords);
     if (negativeKeywords) formData.append("negativeKeywords", negativeKeywords);
+    if (customPrompt.trim()) formData.append("customPrompt", customPrompt.trim());
 
     try {
       const data = await uploadImage(formData).unwrap();
@@ -525,6 +529,7 @@ export default function BatchUploadPage() {
             negativeKeywords={negativeKeywords} setNegativeKeywords={setNegativeKeywords}
             isAi={isAi} setIsAi={setIsAi}
             aiModel={aiModel} setAiModel={setAiModel}
+            customPrompt={customPrompt} setCustomPrompt={setCustomPrompt}
           />
         </div>
 
