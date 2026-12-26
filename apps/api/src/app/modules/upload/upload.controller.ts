@@ -1282,6 +1282,87 @@ const validatePlatformData = (metadata: any, options: any) => {
   return isValid;
 };
 
+const MAX_GEMINI_IMAGE_BYTES = 8 * 1024 * 1024; // 8MB raw (~10.7MB base64, safely under Gemini's 20MB inline limit)
+
+const getOptimizedGeminiImageUrl = (
+  imageUrl: string,
+  mode: 'default' | 'compact' = 'default'
+): string => {
+  if (!imageUrl || !imageUrl.includes('res.cloudinary.com') || !imageUrl.includes('/image/upload/')) {
+    return imageUrl;
+  }
+
+  // Avoid adding transformations if already transformed
+  const uploadMarker = '/image/upload/';
+  const markerIndex = imageUrl.indexOf(uploadMarker);
+  const afterUpload = imageUrl.substring(markerIndex + uploadMarker.length);
+  const firstSegment = afterUpload.split('/')[0] || '';
+  if (!/^v\d+$/.test(firstSegment) && firstSegment.includes(',')) {
+    return imageUrl;
+  }
+
+  const lowerUrl = (imageUrl.split('?')[0] || imageUrl).toLowerCase();
+  const isTransparentFormat = lowerUrl.endsWith('.png') || lowerUrl.endsWith('.webp');
+  const isVectorOrEps = lowerUrl.endsWith('.eps') || lowerUrl.endsWith('.svg');
+
+  let transformation: string;
+  if (mode === 'compact') {
+    transformation = isVectorOrEps
+      ? 'c_limit,w_1280,h_1280,q_auto:eco,b_white,f_jpg'
+      : 'c_limit,w_1280,h_1280,q_auto:eco,f_jpg';
+  } else if (isTransparentFormat) {
+    transformation = 'c_limit,w_2048,h_2048,q_auto:good,f_webp';
+  } else if (isVectorOrEps) {
+    transformation = 'c_limit,w_2048,h_2048,q_auto:good,b_white,f_jpg';
+  } else {
+    transformation = 'c_limit,w_2048,h_2048,q_auto:good,f_jpg';
+  }
+
+  const base = imageUrl.substring(0, markerIndex + uploadMarker.length);
+  let rest = afterUpload;
+  if (mode === 'compact' || isVectorOrEps || lowerUrl.endsWith('.avif')) {
+    rest = rest.replace(/\.(eps|svg|avif|png|webp)(\?.*)?$/i, '.jpg$2');
+  } else if (isTransparentFormat) {
+    rest = rest.replace(/\.(png|webp)(\?.*)?$/i, '.webp$2');
+  }
+
+  return `${base}${transformation}/${rest}`;
+};
+
+const fetchImageForGemini = async (aiImageUrl: string): Promise<{ base64: string; mimeType: string }> => {
+  const optimizedUrl = getOptimizedGeminiImageUrl(aiImageUrl, 'default');
+  let imgRes = await fetch(optimizedUrl, { signal: AbortSignal.timeout(30000) });
+
+  if (!imgRes.ok && optimizedUrl !== aiImageUrl) {
+    console.warn(`[Gemini Vision] Optimized URL fetch failed (${imgRes.status}), falling back to original URL.`);
+    imgRes = await fetch(aiImageUrl, { signal: AbortSignal.timeout(30000) });
+  }
+  if (!imgRes.ok) {
+    throw new Error(`Failed to fetch image for Gemini Vision: ${imgRes.statusText}`);
+  }
+
+  let buffer = await imgRes.arrayBuffer();
+
+  // Safety fallback: if the 2048px image is still unusually large, re-fetch compact 1280px JPG
+  if (buffer.byteLength > MAX_GEMINI_IMAGE_BYTES) {
+    const compactUrl = getOptimizedGeminiImageUrl(aiImageUrl, 'compact');
+    if (compactUrl !== optimizedUrl) {
+      console.warn(
+        `[Gemini Vision] Image still large (${(buffer.byteLength / (1024 * 1024)).toFixed(2)} MB), retrying compact 1280px URL.`
+      );
+      const compactRes = await fetch(compactUrl, { signal: AbortSignal.timeout(30000) });
+      if (compactRes.ok) {
+        imgRes = compactRes;
+        buffer = await compactRes.arrayBuffer();
+      }
+    }
+  }
+
+  const base64 = Buffer.from(buffer).toString('base64');
+  const mimeType = (imgRes.headers.get('content-type') || 'image/jpeg').split(';')[0]?.trim() || 'image/jpeg';
+  return { base64, mimeType };
+};
+
 const generateMetadataWithGemini = async (aiImageUrl: string, promptText: string): Promise<any> => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('GEMINI_API_KEY is not configured in .env');
@@ -1294,13 +1375,7 @@ const generateMetadataWithGemini = async (aiImageUrl: string, promptText: string
   ];
   const modelsToTry = Array.from(new Set(rawModels));
 
-  const imgRes = await fetch(aiImageUrl);
-  if (!imgRes.ok) {
-    throw new Error(`Failed to fetch image for Gemini Vision: ${imgRes.statusText}`);
-  }
-  const buffer = await imgRes.arrayBuffer();
-  const base64 = Buffer.from(buffer).toString('base64');
-  const mimeType = imgRes.headers.get('content-type') || 'image/jpeg';
+  const { base64, mimeType } = await fetchImageForGemini(aiImageUrl);
 
   let lastError: any = null;
   for (const modelName of modelsToTry) {
@@ -1428,7 +1503,9 @@ export const uploadImage = async (req: Request, res: Response): Promise<void> =>
       folder: 'ai-meta-generator',
     });
 
-    fs.unlinkSync(req.file.path);
+    if (fs.existsSync(req.file.path)) {
+      fs.unlinkSync(req.file.path);
+    }
 
     let aiImageUrl = result.secure_url;
     if (aiImageUrl.toLowerCase().endsWith('.eps') || aiImageUrl.toLowerCase().endsWith('.avif')) {
@@ -1466,6 +1543,14 @@ export const uploadImage = async (req: Request, res: Response): Promise<void> =>
   } catch (error: any) {
     console.error('Upload Error:', error);
     res.status(500).json({ error: error?.message || 'Failed to process image' });
+  } finally {
+    if (req.file?.path && fs.existsSync(req.file.path)) {
+      try {
+        fs.unlinkSync(req.file.path);
+      } catch (cleanupErr) {
+        console.warn('Failed to remove temp upload file:', cleanupErr);
+      }
+    }
   }
 };
 
