@@ -1307,11 +1307,11 @@ const getOptimizedGeminiImageUrl = (
 
   let transformation: string;
   if (mode === 'compact') {
-    transformation = isVectorOrEps
+    transformation = isVectorOrEps || isTransparentFormat
       ? 'c_limit,w_1280,h_1280,q_auto:eco,b_white,f_jpg'
       : 'c_limit,w_1280,h_1280,q_auto:eco,f_jpg';
   } else if (isTransparentFormat) {
-    transformation = 'c_limit,w_2048,h_2048,q_auto:good,f_webp';
+    transformation = 'c_limit,w_2048,h_2048,q_auto:good,f_png';
   } else if (isVectorOrEps) {
     transformation = 'c_limit,w_2048,h_2048,q_auto:good,b_white,f_jpg';
   } else {
@@ -1323,7 +1323,7 @@ const getOptimizedGeminiImageUrl = (
   if (mode === 'compact' || isVectorOrEps || lowerUrl.endsWith('.avif')) {
     rest = rest.replace(/\.(eps|svg|avif|png|webp)(\?.*)?$/i, '.jpg$2');
   } else if (isTransparentFormat) {
-    rest = rest.replace(/\.(png|webp)(\?.*)?$/i, '.webp$2');
+    rest = rest.replace(/\.(png|webp)(\?.*)?$/i, '.png$2');
   }
 
   return `${base}${transformation}/${rest}`;
